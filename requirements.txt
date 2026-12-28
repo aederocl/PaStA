@@ -5,6 +5,7 @@
 # package: https://www.star.bris.ac.uk/~mbt/stilts/
 
 numpy
+scipy               # distance posterior in make_corrected_distances.py
 astropy
 astropy-healpix     # HEALPix binning in make_sky_density.py
 mocpy               # Multi-Order Coverage map in make_moc_sky.py
@@ -12,3 +13,5 @@ matplotlib
 pandas
 astroquery          # CDS XMatch, in make_simbad_xmatch.py
 dustmaps            # CSFD and Edenhofer2023, in getcat_pasta.py
+gaiadr3-zeropoint   # Lindegren et al. (2021), in make_corrected_distances.py
+gaiaunlimited       # Castro-Ginard et al. (2024) RUWE thresholds, in make_pasta1_public.py

@@ -108,7 +108,7 @@ PASTA = 'pasta1_public.fits'
 print(f'Reading {PASTA} ...')
 with fits.open(PASTA, memmap=True) as hdul:
     t    = hdul[1].data
-    dist = np.array(t['distance'], dtype=np.float32)
+    dist = np.array(t['distance'], dtype=np.float64)
     mags = np.column_stack([
         np.array(t[col], dtype=np.float32) for col in BAND_COLS
     ])   # shape (N, 12)

@@ -41,19 +41,49 @@ Two modes:
 
 The AllWISE flag descriptions below are taken verbatim from the VizieR
 ReadMe of II/328 (allwise), not from memory.
+
+Version 1.1 (referee 1, aa62784-26)
+-----------------------------------
+v1.0 took ra_2016/dec_2016 from pasta1_internal.fits, where they had been
+recovered by inverting the epoch transform ASSUMED to have built raj2000/
+dej2000 in pasta.fits. The transform actually used was ra + 16 pmra and
+dec + 16 pmra (wrong sign, and pmra in Dec), so the v1.0 positions were
+ra + 32 pmra and dec + 16 (pmra + pmdec): median 0.16 arcsec off Gaia,
+up to 7 arcsec (measured 2026-10-23 and 2026-11-10, zero residual).
+v1.1 takes ra/dec straight from the Gaia archive (gaia_extras.fits,
+row-aligned, written by fetch_gaia_astrometric_extras.py).
+
+v1.1 also adds, all row-aligned and checked on source_id:
+  - corrected parallax, zero point, inflated uncertainty and Weiler (2025)
+    distance with its 16/84 interval, from distances_v2.npz
+    (make_corrected_distances.py); `distance` is now that median, not
+    1000/parallax;
+  - the local RUWE threshold of Castro-Ginard et al. (2024), with
+    crowding, from gaiaunlimited. The selection stays ruwe < 1.4;
+  - outlier_flag from outlier_flag.npz, matched on source_id, rather than
+    the copy in pasta1_internal.fits. The flag depends on the distances, so
+    the build is run twice: once to put the new distances in, then
+    make_sed_regions.py and make_outlier_flag.py, then again.
+The cross-match itself is unchanged in v1.1: the same 9,705,879 sources
+and the same counterparts.
 """
 import os
 import shutil
 import sys
 import time
 
+import numpy as np
 from astropy.io import fits
 from astropy.io.fits.convenience import table_to_hdu
 from astropy.table import Table
 
 INPUT_FITS = "pasta1_internal.fits"
+EXTRAS_FITS = "gaia_extras.fits"
+DISTANCES_NPZ = "distances_v2.npz"
+OUTLIER_FLAG_NPZ = "outlier_flag.npz"
 OUTPUT_FITS = "pasta1_public.fits"
 EXTNAME = "PASTA"
+VERSION = "1.1"
 
 AB_BANDS = ["FUV", "NUV", "G", "BP", "RP", "W1", "W2", "W3", "W4", "J", "H", "Ks"]
 
@@ -84,7 +114,15 @@ COLUMN_META = {
     "PMDEC": ("mas/yr", "Proper motion in declination"),
     "PMDEC_ERROR": ("mas/yr", "Standard error of PMDEC"),
     "ruwe": ("", "Gaia DR3 renormalised unit weight error (selection: <1.4)"),
-    "distance": ("pc", "Inverse-parallax distance, 1000/parallax; see Sect. 4.1"),
+    "ruwe_thr_local": ("", "Local RUWE threshold, Castro-Ginard+2024, with crowding"),
+    "parallax_zp": ("mas", "Parallax zero point, Lindegren+2021 (0 where zp_flag>0)"),
+    "parallax_corr": ("mas", "Corrected parallax, parallax - parallax_zp"),
+    "parallax_error_corr": ("mas", "Inflated parallax error, El-Badry+2021 Eq. 16"),
+    "distance": ("pc", "Distance, median of Weiler (2025) posterior, corrected parallax"),
+    "distance_lo": ("pc", "Distance, 15.87th percentile of the same posterior"),
+    "distance_hi": ("pc", "Distance, 84.13th percentile of the same posterior"),
+    "zp_flag": ("", "0 ok; 1 outside Lindegren+2021 range, uncorrected; 3 same, no G"),
+    "plx_snr_flag": ("", "Corrected plx/err<5: 0 no; 2 El-Badry 2025 bound only; 3 also +2021"),
     "phot_variable_flag": ("", "Gaia DR3 photometric variability flag"),
     "non_single_star": ("", "Gaia DR3 non-single-star flag (1 astrom, 2 spec, 4 ecl)"),
     "has_xp_sampled": ("", "Gaia DR3 sampled BP/RP spectrum available"),
@@ -93,7 +131,7 @@ COLUMN_META = {
     "qpm": ("", "AllWISE motion estimation quality, format NQDDD (pmcode)"),
     "qph": ("", "AllWISE photometric quality per band W1-W4; U = upper limit"),
     "fdet": ("", "AllWISE bands with w?snr>2, bit-encoded (bits 0-3 = W1-W4)"),
-    "outlier_flag": ("", "PaStA photometric outlier flag, 9 bits; see Paper I Table 4"),
+    "outlier_flag": ("", "PaStA photometric outlier flag, 9 bits; see Paper I Table E.1"),
 }
 
 for _b in AB_BANDS:
@@ -143,10 +181,23 @@ PROVENANCE = [
     "",
     "  214 sources have no G and no BP (Gaia astrometry-only sources).",
     "",
-    "DISTANCE. The distance column is simply 1000/parallax. Its median is",
-    "unbiased, but the scatter is asymmetric near the parallax_over_error",
-    "= 5 limit (16th/84th percentiles at -15/+22 per cent). It is not a",
-    "Bayesian distance estimate.",
+    "POSITIONS (v1.1). ra_2016/dec_2016 are the Gaia DR3 archive ra/dec.",
+    "In v1.0 they were not: an epoch propagation error displaced them by",
+    "a median 0.16 arcsec. Use v1.1 positions only.",
+    "",
+    "PARALLAX AND DISTANCE (v1.1). parallax and parallax_error are the",
+    "archive values, on which the selection was made. parallax_corr",
+    "subtracts the Lindegren et al. (2021) zero point (median -0.036 mas);",
+    "parallax_error_corr applies the El-Badry et al. (2021) inflation.",
+    "distance is the median of the Weiler (2025) posterior for the",
+    "corrected parallax, distance_lo/hi its 16th/84th percentiles. At",
+    "plx/err > 5 the median equals 1000/parallax_corr to 2e-5. The",
+    "selection was not redefined: plx_snr_flag marks sources whose",
+    "corrected significance falls below 5.",
+    "",
+    "RUWE (v1.1). The selection is ruwe < 1.4; ruwe_thr_local gives the",
+    "sky-dependent DR3 threshold of Castro-Ginard et al. (2024), always",
+    "lower. ruwe > ruwe_thr_local marks a likely non-single photocentre.",
     "",
     "EXTINCTION is NOT applied. Colours and magnitudes are as observed.",
     "Dereddened photometry and atmospheric parameters are the subject of",
@@ -160,6 +211,7 @@ def build_primary_header():
     hdr = fits.Header()
     hdr["ORIGIN"] = ("CEFCA / IAG-USP", "Institutions responsible")
     hdr["CREATOR"] = ("make_pasta1_public.py", "Script that wrote this file")
+    hdr["VERSION"] = (VERSION, "PaStA Paper I release version")
     hdr["DATE"] = (time.strftime("%Y-%m-%dT%H:%M:%S"), "File creation date (UTC offset local)")
     hdr["RADESYS"] = ("ICRS", "Astrometric reference frame")
     hdr["EPOCH"] = (2016.0, "Epoch of the tabulated positions (Julian yr)")
@@ -215,10 +267,41 @@ def main():
     t = Table.read(INPUT_FITS)
     print("  {:,} rows".format(len(t)))
 
+    sid = np.asarray(t["source_id"], dtype=np.int64)
+
+    print("Reading %s (Gaia archive positions) ..." % EXTRAS_FITS)
+    with fits.open(EXTRAS_FITS, memmap=True) as h:
+        x = h[1].data
+        if not np.array_equal(np.asarray(x["source_id"], dtype=np.int64), sid):
+            raise SystemExit("%s is not row-aligned with %s" % (EXTRAS_FITS, INPUT_FITS))
+        ra = np.asarray(x["ra"], dtype=np.float64)
+        dec = np.asarray(x["dec"], dtype=np.float64)
+
+    print("Reading %s ..." % DISTANCES_NPZ)
+    dz = np.load(DISTANCES_NPZ)
+    if not np.array_equal(dz["source_id"], sid):
+        raise SystemExit("%s is not row-aligned with %s" % (DISTANCES_NPZ, INPUT_FITS))
+
+    print("Querying the Castro-Ginard et al. (2024) RUWE thresholds ...")
+    from astropy import units as u
+    from astropy.coordinates import SkyCoord
+    from gaiaunlimited.selectionfunctions.binaries import \
+        BinarySystemsSelectionFunction
+    thr = BinarySystemsSelectionFunction().query_RUWE(
+        SkyCoord(ra * u.deg, dec * u.deg), crowding=True)
+
+    print("Reading %s ..." % OUTLIER_FLAG_NPZ)
+    fz = np.load(OUTLIER_FLAG_NPZ)
+    order = np.argsort(fz["source_id"])
+    pos = order[np.searchsorted(fz["source_id"], sid, sorter=order)]
+    if not np.array_equal(fz["source_id"][pos], sid):
+        raise SystemExit("%s does not cover every source" % OUTLIER_FLAG_NPZ)
+    flag = fz["flag"][pos].astype(np.uint16)
+
     out = Table()
     out["source_id"] = t["source_id"]
-    out["ra_2016"] = t["ra_gaia_2016"]
-    out["dec_2016"] = t["dec_gaia_2016"]
+    out["ra_2016"] = ra
+    out["dec_2016"] = dec
     out["ra_error"] = t["ra_error"]
     out["dec_error"] = t["dec_error"]
 
@@ -229,14 +312,22 @@ def main():
     out["PMDEC"] = t["PMDEC"]
     out["PMDEC_ERROR"] = t["PMDEC_ERROR"]
     out["ruwe"] = t["ruwe"]
-    out["distance"] = t["distance"]
+    out["ruwe_thr_local"] = np.asarray(thr, dtype=np.float32)
+    out["parallax_zp"] = dz["zpt"]
+    out["parallax_corr"] = dz["parallax_corr"]
+    out["parallax_error_corr"] = dz["parallax_error_a"]
+    out["distance"] = dz["dist"]
+    out["distance_lo"] = dz["dist_lo"]
+    out["distance_hi"] = dz["dist_hi"]
+    out["zp_flag"] = dz["zp_flag"]
+    out["plx_snr_flag"] = dz["snr_flag"]
 
     for band in AB_BANDS:
         out[band] = t["%s_ab" % band]
         out["e_%s" % band] = t["e_%s" % band]
 
     for col in FLAG_COLS:
-        out[col] = t[col]
+        out[col] = flag if col == "outlier_flag" else t[col]
 
     print("Writing %s (%d columns, all magnitudes AB) ..." % (OUTPUT_FITS, len(out.colnames)))
     hdu = apply_column_metadata(table_to_hdu(out))

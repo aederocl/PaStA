@@ -11,6 +11,8 @@ the catalogue changed: the AB harmonisation of 11/Aug regenerated every table
 and figure but not the prose, and the deduplication of 30/Jul changed counts
 derived from the cross-matches.
 
+The values quoted are those of the revised paper (catalogue v1.1, Dec 2026).
+
 Sections (run all, or name the ones wanted on the command line):
 
     counts      row and column counts, per-band detection fractions, the G-bin
@@ -25,7 +27,7 @@ Sections (run all, or name the ones wanted on the command line):
     cmd         CMD regions (Table 3), the outlier flag (Table 4), the
                 per-region SED statistics (Sect. 5) and the Appendix A
                 argument about faint W3 detections
-    flagdiag    the Sect. 6.1 diagnostics: the 6.5/3.5/0.51 chain, the S/N of
+    flagdiag    the Sect. 6.1 diagnostics: the 6.2/3.3/0.49 chain, the S/N of
                 the raw excesses, and what the significance condition keeps
     external    the SIMBAD census (Table C.1) and the Gaia-ESO sample
 
@@ -115,7 +117,7 @@ def section_counts():
     head('COUNTS, DETECTION FRACTIONS, CENSORING, ASTROMETRY')
     n, ncol, mag, err, o = load_photometry(
         extra=('distance', 'PMRA', 'PMDEC'))
-    print(f'rows {n:,} [paper 9,705,879]   columns {ncol} [paper 46]')
+    print(f'rows {n:,} [paper 9,705,879]   columns {ncol} [paper 54]')
 
     det = np.isfinite(mag) & np.isfinite(err)
     has = np.isfinite(mag)
@@ -403,23 +405,23 @@ def section_cmd():
           f'[paper 9,647,823]')
 
     print('\n--- Table 3 ---')
-    quoted = [4577, 53399, 196426, 1762321, 566446, 16004, 113605, 202584, 867]
+    quoted = [4312, 53905, 213186, 2045872, 675915, 16257, 81622, 211473, 871]
     for i, (lab, _, _) in enumerate(REGIONS):
         k = int((c['reg_sel'] == i).sum())
         print(f'  {lab:<4s} {k:>10,}  [paper {quoted[i]:,}]'
               f'{"" if k == quoted[i] else "   DIFF"}')
     n_reg = len(c['sel'])
-    print(f'  total {n_reg:,} [paper 2,916,229]; outside all boxes '
-          f'{n - n_reg:,} [paper 6,789,650]')
+    print(f'  total {n_reg:,} [paper 3,303,413]; outside all boxes '
+          f'{n - n_reg:,} [paper 6,402,466]')
 
     print('\n--- Table 4 ---')
     nz = flag != 0
     print(f'  any flag {int(nz.sum()):,} = {100*nz.sum()/n_reg:.2f} per cent '
-          f'[paper 232,545 / 7.97]')
+          f'[paper 253,457 / 7.67]')
     labels = ['FUV excess', 'NUV excess', 'FUV deficit', 'NUV deficit',
               'W1/W2 excess', 'W3/W4 excess', 'W1/W2 deficit',
               'W3/W4 deficit', 'Shape outlier']
-    want = [12141, 167013, 0, 0, 48820, 14870, 2137, 467, 32731]
+    want = [13119, 179277, 0, 0, 55252, 16171, 2124, 432, 35804]
     for b, lab in enumerate(labels):
         k = int(((flag >> b) & 1).sum())
         print(f'  bit {b} {lab:<14s} {k:>8,} {100*k/n_reg:5.2f} per cent '
@@ -427,7 +429,7 @@ def section_cmd():
     b5 = ((flag >> 5) & 1).astype(bool)
     faint = b5 & np.isfinite(mag[:, I['G']]) & (mag[:, I['G']] >= 16)
     print(f'  bit 5 with G>=16: {int(faint.sum()):,} = '
-          f'{100*faint.sum()/b5.sum():.1f} per cent [paper 4,738 / 31.9]')
+          f'{100*faint.sum()/b5.sum():.1f} per cent [paper 5,458 / 33.8]')
 
     lflf = normalised_sed(c['mags_sel'], c['errs_sel'])
     med, sigma, detfrac = region_reference(lflf, c['reg_sel'])
@@ -436,10 +438,10 @@ def section_cmd():
     print('  region ' + ''.join(f'{b:>7s}' for b in NAMES))
     for i, (lab, _, _) in enumerate(REGIONS):
         print(f'  {lab:<6s} ' + ''.join(f'{100*f:7.1f}' for f in detfrac[i]))
-    print('  [paper: W3 measured for 98.1 (RGB) and 96.2 (RC) per cent, 25.8')
-    print('   to 49.8 on the main sequence, 5 to 98 across all nine regions;')
-    print('   W4 never above 49; WD J/H/Ks 17.2 / 10.3 / 5.0; FUV 26.7 (M),')
-    print('   1.2 (G), 1.4 (K); bands below 50 per cent are drawn as limits]')
+    print('  [paper: W3 measured for 99.7 (RGB) and 97.3 (RC) per cent, 26.8')
+    print('   to 48.3 on the main sequence, 5 to nearly 100 across all nine regions;')
+    print('   W4 2 to 62; WD J/H/Ks 17.2 / 10.3 / 5.1; FUV 26.8 (M),')
+    print('   1.2 (G), 1.3 (K); bands below 50 per cent are drawn as limits]')
 
     print('\n--- Sect. 5.2: the M-dwarf NUV point ---')
     vals = {}
@@ -451,8 +453,8 @@ def section_cmd():
         vals[lab] = p50
         print(f'  {lab} region: median NUV/G {p50:.3f}, 16/84 spread '
               f'{np.log10(p84/p16):.2f} dex')
-    print(f'  M/K ratio {vals["M"]/vals["K"]:.1f} [paper 14]; medians quoted '
-          f'0.161, 0.029, 0.409 and 1.41 dex')
+    print(f'  M/K ratio {vals["M"]/vals["K"]:.1f} [paper 13]; medians quoted '
+          f'0.165, 0.032, 0.405 and 1.41 dex')
 
     print('\n--- Sect. 5.1: W4 median with and without the censored values ---')
     lflf_all = normalised_sed(c['mags_sel'], c['errs_sel'], require_error=False)
@@ -547,11 +549,11 @@ def section_flagdiag():
         res2 = (lflf_all - med2[reg]) / sig2[reg]
     raw2 = (res2[:, I['W3']] > N_SIGMA) | (res2[:, I['W4']] > N_SIGMA)
     print(f'  magnitude alone        {int(np.nansum(raw2)):>8,} = '
-          f'{100*np.nansum(raw2)/n_reg:.2f} per cent [paper 6.5]')
+          f'{100*np.nansum(raw2)/n_reg:.2f} per cent [paper 6.2]')
     print(f'  finite uncertainty     {int(np.nansum(raw)):>8,} = '
-          f'{100*np.nansum(raw)/n_reg:.2f} per cent [paper 3.5]')
+          f'{100*np.nansum(raw)/n_reg:.2f} per cent [paper 3.3]')
     print(f'  + source significance  {int((flags & 32).astype(bool).sum()):>8,} = '
-          f'{100*(flags & 32).astype(bool).sum()/n_reg:.2f} per cent [paper 0.51]')
+          f'{100*(flags & 32).astype(bool).sum()/n_reg:.2f} per cent [paper 0.49]')
 
     print('\n--- S/N of the raw excesses, and what significance keeps ---')
     with np.errstate(invalid='ignore', divide='ignore'):
@@ -565,8 +567,8 @@ def section_flagdiag():
         print(f'  {b:>3s} excess: raw {k:>8,}  S/N<5 '
               f'{100*np.nansum(snr[r, j] < 5)/k:5.1f} per cent  kept '
               f'{100*hi[:, j].sum()/k:5.1f} per cent')
-    print('  [paper: S/N<5 for 89.5 (W3), 95.1 (W4), 0.3 (W1), 0.2 (W2)')
-    print('   per cent; kept 99 (W1), 88 (NUV), 16 (W3), 10 (W4); and "a')
+    print('  [paper: S/N<5 for 90.1 (W3), 94.6 (W4), 0.2 (W1), 0.1 (W2)')
+    print('   per cent; kept 99 (W1), 88 (NUV), 16 (W3), 11 (W4); and "a')
     print('   fifth" of the raw NUV excesses would be lost to a flat S/N cut]')
 
     print('\n--- where W3/W4 deficits are possible, and where they occur ---')
@@ -576,7 +578,7 @@ def section_flagdiag():
         print(f'  {lab:<4s} W3 measured {100*detfrac[i, I["W3"]]:5.1f} per cent, '
               f'deficit bit {"permitted" if not is_limit[i, I["W3"]] else "suppressed":>10s}'
               f', deficits {k:,}')
-    print('  [paper: all 467 fall in the red clump; the RGB also permits them')
+    print('  [paper: all 432 fall in the red clump; the RGB also permits them')
     print('   and produces none]')
 
     print('\n--- what 3 sigma means as a colour ---')
@@ -586,7 +588,7 @@ def section_flagdiag():
         up = 2.5 * np.log10((m + 3 * s) / m)
         dn = 2.5 * np.log10(m / (m - 3 * s)) if m > 3 * s else np.nan
         print(f'  {lab}: +3 sigma in W3 = {up:.2f} mag in (G-W3), -3 sigma = '
-              f'{dn:.2f} mag [paper quotes 0.55 for the red clump]')
+              f'{dn:.2f} mag [paper 0.37 to 0.57 for the red clump]')
 
     print('\n--- the Sect. 6.3 example selection ---')
     b4 = (flags & 16).astype(bool)
@@ -594,8 +596,8 @@ def section_flagdiag():
     for band in ('J', 'H', 'Ks'):
         clean &= np.abs(res[:, I[band]]) <= 1.0
     no_uv = (flags & 15) == 0
-    print(f'  W1/W2 excess {int(b4.sum()):,} [48,820]; of those, clean in '
-          f'JHKs and free of UV flags: {int((b4 & clean & no_uv).sum()):,} [3,501]')
+    print(f'  W1/W2 excess {int(b4.sum()):,} [55,252]; of those, clean in '
+          f'JHKs and free of UV flags: {int((b4 & clean & no_uv).sum()):,} [3,932]')
     raw_bit = np.where(np.isnan(res[:, I['W1']]) | np.isnan(res[:, I['W2']]),
                        False, (res[:, I['W1']] > N_SIGMA) & (res[:, I['W2']] > N_SIGMA))
     print(f'  W1/W2 excess bit keeps {100*b4.sum()/raw_bit.sum():.1f} per cent '
@@ -647,12 +649,12 @@ def section_external():
     sflag = flag[order[np.searchsorted(sid, ssid, sorter=order)]]
     flagged = sflag != 0
     pe = otype == 'Pe*'
-    print(f'\n  matched and flagged {int(flagged.sum()):,} [23,505]; Pe* among '
-          f'them {int((pe & flagged).sum()):,} [4,098] = '
-          f'{100*(pe & flagged).sum()/flagged.sum():.1f} per cent [17.4]')
+    print(f'\n  matched and flagged {int(flagged.sum()):,} [25,393]; Pe* among '
+          f'them {int((pe & flagged).sum()):,} [4,698] = '
+          f'{100*(pe & flagged).sum()/flagged.sum():.1f} per cent [18.5]')
     print(f'  Pe* overall {100*pe.sum()/n_match:.2f} per cent [1.54]; '
           f'enrichment {((pe & flagged).sum()/flagged.sum())/(pe.sum()/n_match):.1f} '
-          f'[paper "elevenfold"]')
+          f'[paper 12]')
     gal = otype == 'G'
     print(f'  galaxies {int(gal.sum()):,} = {100*gal.sum()/n_match:.2f} per cent '
           f'of matched [1,342 / 0.14]')

@@ -11,8 +11,11 @@ This repository accompanies
 > *The Panchromatic Stellar Atlas (PaStA). I. Catalogue construction and
 > verification*, Astronomy & Astrophysics (submitted).
 
-Every figure, table and quoted number in that paper is produced by a script
-here.
+This is release 1.1, which builds version 1.1 of the catalogue
+(<https://doi.org/10.5281/zenodo.22122429>). The scripts here produce the
+catalogue, the figures and the numbers checked by `verify_paper_numbers.py`. The
+one-off tests added in revision (the NUV selection fractions, the cross-match
+reliability and the neighbour statistics) are not included.
 
 ## What is in the released catalogue
 
@@ -21,7 +24,10 @@ are not:
 
 - **One position, one epoch.** A single coordinate pair at the Gaia DR3
   reference epoch J2016.0, in the ICRS. The GALEX and AllWISE positions used
-  during the cross-match are not carried through.
+  during the cross-match are not carried through. The positions are those of the
+  Gaia archive. **In version 1.0 they were not**: an epoch propagation error
+  displaced them by a median 0.16 arcsec, so use version 1.1 positions only. The
+  cross-match itself is the same in both versions.
 - **One photometric system.** All twelve bands are on the AB system, so a
   single zero point applies throughout: F_nu = 3631 Jy × 10^(−0.4 m_AB). Every
   magnitude and colour is AB unless stated otherwise.
@@ -48,7 +54,7 @@ Two further properties matter when the photometry is used:
 
 ## Getting the data
 
-The catalogue itself is **not** in this repository; it is a 2.2 GB FITS file.
+The catalogue itself is **not** in this repository; it is a 2.6 GB FITS file.
 See the Data Availability section of the paper for the archive record and its
 DOI. The scripts expect `pasta1_public.fits` (and, for a few of them,
 `pasta.fits`, `pasta1_internal.fits`, `outlier_flag.npz`, `simbad_xmatch.fits`
@@ -108,29 +114,35 @@ the tile builder. It is kept for the record and is not part of the pipeline.
 ### Stage 1 — harmonisation
 
 ```sh
-python make_sed_regions.py        # -> sed_region_stats_ab.npz, region figures
-python make_outlier_flag.py       # -> outlier_flag.npz, outlier_examples figure
-python build_pasta1_internal.py   # -> pasta1_internal.fits (dual epoch, Vega+AB)
-python make_pasta1_public.py      # -> pasta1_public.fits (J2016.0, AB)
+python build_pasta1_internal.py          # -> pasta1_internal.fits (dual epoch, Vega+AB)
+python fetch_gaia_astrometric_extras.py  # -> gaia_extras.fits (Gaia archive columns)
+python make_corrected_distances.py       # -> distances_v2.npz (zero point, errors, distances)
+python make_pasta1_public.py             # -> pasta1_public.fits (J2016.0, AB)
+python make_sed_regions.py               # -> sed_region_stats_ab.npz, region figures
+python make_outlier_flag.py              # -> outlier_flag.npz, outlier_examples figure
+python make_pasta1_public.py             # again, to merge the new outlier_flag
 ```
+
+`make_corrected_distances.py` applies the Lindegren et al. (2021) parallax zero
+point and the El-Badry et al. (2021) uncertainty inflation, and evaluates the
+Weiler (2025) distance posterior; `--selftest` checks its formulae.
+`make_pasta1_public.py` also looks up the local RUWE thresholds of Castro-Ginard
+et al. (2024) through `gaiaunlimited`.
 
 `make_pasta1_public.py --annotate` is a second mode that writes the units,
 column descriptions and provenance header onto an existing `pasta1_public.fits`
 without rebuilding it from the 3.5 GB intermediate. It is header-only: the data
 are streamed through untouched, so it costs no more memory than a file copy.
 
-**This stage is circular, and cannot be run once from top to bottom.**
-`make_sed_regions.py` and `make_outlier_flag.py` both read
-`pasta1_public.fits`, but `pasta1_public.fits` carries the `outlier_flag`
-column that `make_outlier_flag.py` produces. The catalogue was therefore built
-in two passes: `pasta1_internal.fits` and `pasta1_public.fits` were built
-first without the flag, the region statistics and the flag were computed
-against that table, and the two tables were then rebuilt with `outlier_flag`
-merged in on `source_id` (not on row order). `build_pasta1_internal.py` as it
-stands requires `outlier_flag.npz` to exist and will stop without it, so a
-first pass needs that dependency removed by hand. This is a known rough edge
-that is documented rather than hidden; the released tables are the second-pass
-output.
+**This stage is circular, and cannot be run from nothing.**
+`make_sed_regions.py` and `make_outlier_flag.py` read `pasta1_public.fits`, which
+itself carries the `outlier_flag` they produce, and `build_pasta1_internal.py`
+and `make_pasta1_public.py` stop if `outlier_flag.npz` does not exist.
+`fetch_gaia_astrometric_extras.py` and `make_corrected_distances.py` likewise
+read an existing `pasta1_public.fits`. Version 1.1 was built in this order from
+the version 1.0 files, with `make_pasta1_public.py` run twice because the flag
+depends on the distances. All merges are checked on `source_id`. This is a known
+rough edge that is documented rather than hidden.
 
 ### Stage 2 — figures
 
@@ -208,11 +220,12 @@ and the SIMBAD cross-match — is in the archive record, not in git.
   and equal-flux pairs. Of the 31,840 sources that Gaia's `non_single_star`
   marks non-single, exactly one is an astrometric binary, against 27,091
   spectroscopic and 4,648 eclipsing.
-- **`distance` is 1/parallax**, at `parallax_over_error > 5`. Its *median* is
-  unbiased, because 1/x is monotonic. Its *mean* is inflated by 3.8 per cent
-  just above the cut. The effect that matters is the asymmetric scatter: the
-  16th and 84th percentiles sit at −15 and +22 per cent at the limit, against
-  ∓1 per cent above `parallax_over_error` of 40.
+- **`distance` is the median of the Weiler (2025) posterior** for the
+  zero-point-corrected parallax, and `distance_lo` and `distance_hi` are its 16th
+  and 84th percentiles. The selection was made on the archive values
+  (`parallax_over_error > 5`), so the median equals 1000/`parallax_corr` to about
+  2 parts in 10^5. `plx_snr_flag` marks sources whose corrected significance falls
+  below 5.
 - **A finite W3 uncertainty is necessary but not sufficient** for the value to
   be photospheric. For G ≳ 16 the nominal W3 "detections" sit at the AllWISE
   sensitivity floor rather than on the stellar locus.

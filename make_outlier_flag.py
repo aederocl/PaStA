@@ -152,7 +152,7 @@ with fits.open(PASTA, memmap=True) as hdul:
     t         = hdul[1].data
     n_all     = len(t)
     source_id = np.array(t['source_id'], dtype=np.int64)
-    dist      = np.array(t['distance'], dtype=np.float32)
+    dist      = np.array(t['distance'], dtype=np.float64)
     mags = np.column_stack([
         np.array(t[col], dtype=np.float32) for col in BAND_COLS
     ])   # (n_all, 12)
